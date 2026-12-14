@@ -39,38 +39,54 @@
           pkgs.ripgrep
         ];
 
-      nvimOf =
-        pkgs:
-        nixvim.legacyPackages.${pkgs.stdenv.hostPlatform.system}.makeNixvimWithModule {
-          inherit pkgs;
-          module = {
-            imports = [ ./nvim.nix ];
-            _module.args.scalaTools = toolsOf pkgs;
-            _module.args.jdk = jdkOf pkgs;
+      # The reusable entry point. Projects pass extra packages (maven, postgres, ...) and extra
+      # nixvim modules; the result shares this flake's JDK and Metals wiring.
+      mkScala =
+        {
+          pkgs,
+          extraPackages ? [ ],
+          extraNvimModules ? [ ],
+        }:
+        let
+          jdk = jdkOf pkgs;
+          tools = toolsOf pkgs ++ extraPackages;
+          nvim = nixvim.legacyPackages.${pkgs.stdenv.hostPlatform.system}.makeNixvimWithModule {
+            inherit pkgs;
+            module = {
+              imports = [ ./nvim.nix ] ++ extraNvimModules;
+              _module.args.scalaTools = tools;
+              _module.args.jdk = jdk;
+            };
+          };
+        in
+        {
+          inherit jdk tools nvim;
+          devShell = pkgs.mkShell {
+            packages = tools ++ [ nvim ];
+            JAVA_HOME = "${jdk}";
+            shellHook = ''
+              echo "scala $(scala -version 2>&1 | head -1) | sbt | metals | nvim"
+            '';
           };
         };
     in
     {
+      lib = { inherit mkScala jdkOf; };
+
       packages = forAllSystems (pkgs: rec {
-        nvim = nvimOf pkgs;
+        nvim = (mkScala { inherit pkgs; }).nvim;
         default = nvim;
       });
 
       apps = forAllSystems (pkgs: {
         default = {
           type = "app";
-          program = "${nvimOf pkgs}/bin/nvim";
+          program = "${(mkScala { inherit pkgs; }).nvim}/bin/nvim";
         };
       });
 
       devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell {
-          packages = toolsOf pkgs ++ [ (nvimOf pkgs) ];
-          JAVA_HOME = "${jdkOf pkgs}";
-          shellHook = ''
-            echo "scala $(scala -version 2>&1 | head -1) | sbt | metals | nvim"
-          '';
-        };
+        default = (mkScala { inherit pkgs; }).devShell;
       });
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);
