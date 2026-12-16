@@ -1,9 +1,10 @@
 # scala-dev
 
-A Nix flake providing a Scala 2.13 development environment and a preconfigured Neovim
-(nixvim + nvim-metals). Linux (`x86_64`, `aarch64`) and Apple Silicon macOS (`aarch64-darwin`).
+A Nix flake providing a Scala development environment (2.13 or 3), a preconfigured Neovim 0.13
+(nixvim + nvim-metals) and IntelliJ IDEA with the Scala plugin. Linux (`x86_64`, `aarch64`) and Apple Silicon macOS (`aarch64-darwin`).
 
-Contents: JDK 21, Scala 2.13, sbt, Metals, scalafmt, scala-cli, coursier, bloop, git, ripgrep.
+Contents: JDK 21, Scala 2.13 or 3, sbt, mill, Metals, scalafmt, scalafix, scala-cli, coursier,
+bloop, giter8, git, lazygit, ripgrep, fd.
 sbt, Scala and Metals are all built against the same JDK so they cannot disagree.
 
 Requires [Nix](https://nixos.org/download) with flakes enabled. For the `.envrc` workflow you
@@ -13,8 +14,13 @@ also want [direnv](https://direnv.net) and [nix-direnv](https://github.com/nix-c
 
 ```sh
 nix run <flake-ref>              # just the editor
-nix develop <flake-ref>          # shell with all tools and nvim
+nix develop <flake-ref>          # shell with all tools and nvim (Scala 2.13)
+nix develop <flake-ref>#scala3   # same, with Scala 3
+nix run <flake-ref>#idea         # IntelliJ IDEA + Scala plugin (unfree licence, ~1 GB)
 ```
+
+Interactive `nix develop` hands over to your login shell (not bash); direnv and
+`nix develop -c` are unaffected.
 
 `<flake-ref>` is a path (`/path/to/scala-dev`) or a git URL (`github:<owner>/scala-dev`).
 Pin a revision with `github:<owner>/scala-dev/<rev>`.
@@ -31,8 +37,9 @@ then `direnv allow`. The first load evaluates nixvim and is slow; afterwards it 
 
 ## Extend it in your project
 
-The flake exports `lib.mkScala`, which takes extra packages and extra nixvim modules and returns
-`{ devShell, nvim, tools, jdk }`. It also exports `lib.jdkOf pkgs`, the shared JDK. Use it for
+The flake exports `lib.mkScala`, which takes `scala` (`"2.13"` or `"3"`), extra packages, extra
+nixvim modules and `withIdea` (put IntelliJ in the shell) and returns
+`{ devShell, nvim, tools, jdk, idea }`. It also exports `lib.jdkOf pkgs`, the shared JDK. Use it for
 anything that bundles its own JDK, for example Maven.
 
 Project `flake.nix`:
@@ -53,6 +60,7 @@ Project `flake.nix`:
         default =
           (scala-dev.lib.mkScala {
             inherit pkgs;
+            scala = "3"; # or "2.13"
             extraPackages = [
               (pkgs.maven.override { jdk_headless = scala-dev.lib.jdkOf pkgs; })
               pkgs.postgresql
@@ -91,7 +99,13 @@ Leader is `<Space>`. Metals attaches automatically on `scala`, `sbt` and `java` 
 | `<leader>rn` `<leader>ca` `<leader>cf` | rename, code action, format |
 | `[d` `]d` | previous / next diagnostic |
 | `<leader>mc` `<leader>mh` | Metals commands, worksheet hover |
-| `<leader>ff` `fg` `fb` `fd` | telescope: files, grep, buffers, diagnostics |
+| `<leader>xi` `<leader>xf` | organize imports, fix all (scalafix, via Metals) |
+| `<leader>mt` `<leader>mi` | Metals tree view, import build |
+| `<leader>sf` `sg` `sw` `sh` `sd` `sr` `sk` `?` `<space>` | telescope (same as main config): files, grep, word, help, diagnostics, resume, keymaps, recent, buffers |
+| `<leader>ff` `fg` `fb` `fd` `fs` `fw` | telescope: files, grep, buffers, diagnostics, symbols |
+| `<leader>gg` `gG` `gL` | lazygit; on current file; current file's history |
+| `<leader>gd` `gh` `gH` `gq` | diffview: working tree, file history, branch history, close |
+| `<leader>e` `<leader>xx` | file explorer, diagnostics list |
 
 ## Develop this flake
 
